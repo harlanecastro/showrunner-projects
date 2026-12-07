@@ -105,6 +105,15 @@ export function install({ state, actions, shotPoster, toast }) {
           if (getComputedStyle(player).position === 'static') player.style.position = 'relative';
           player.prepend(el(`<img ${MARK} src="${esc(src)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000">`));
         }
+        // what happens in the shot, the words the player showed before the picture, now under it
+        const words = (shot.intent || '').trim();
+        let caption = player.parentElement?.querySelector(`[${MARK}-caption]`);
+        if (words && (!caption || caption.textContent !== words)) {
+          caption?.remove();
+          caption = el(`<p ${MARK}-caption class="muted wangp-ptbr-skip" style="margin:8px 2px 0;font-size:13px;line-height:1.45;white-space:pre-wrap"></p>`);
+          caption.textContent = words;
+          player.after(caption);
+        }
       }
       const row = root.querySelector(SEL.verdict);
       if (row && !row.querySelector(`[${MARK}-button]`)) {
