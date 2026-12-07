@@ -103,7 +103,9 @@ export function install({ state, actions, shotPoster, toast }) {
           player.querySelectorAll(SEL.playerArt).forEach(node => node.remove());
           img?.remove();
           if (getComputedStyle(player).position === 'static') player.style.position = 'relative';
-          player.prepend(el(`<img ${MARK} src="${esc(src)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000">`));
+          const big = el(`<img ${MARK} src="${esc(src)}" alt="" title="${esc(t('Click to see it large'))}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in">`);
+          big.addEventListener('click', event => { event.stopPropagation(); event.preventDefault(); lightbox(src, shot); }, true);
+          player.prepend(big);
         }
         // what happens in the shot, the words the player showed before the picture, now under it
         const words = (shot.intent || '').trim();
@@ -129,6 +131,23 @@ export function install({ state, actions, shotPoster, toast }) {
         bulk.append(button);
       }
     }
+  }
+
+  // A preview at full size, to judge it: click or Esc closes it
+  function lightbox(src, shot) {
+    const index = doc().shots.findIndex(item => item.id === shot.id) + 1;
+    const back = el(`<div class="modal-back wangp-ptbr-skip" ${MARK}-lightbox style="cursor:zoom-out;padding:24px">
+      <figure style="margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:96vw;max-height:94vh">
+        <img src="${esc(src)}" alt="" style="max-width:96vw;max-height:calc(94vh - 60px);object-fit:contain;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.5);background:#000">
+        <figcaption style="color:#eceef3;font-size:13px;text-align:center;max-width:900px"><b></b> <span style="opacity:.75"></span></figcaption>
+      </figure></div>`);
+    back.querySelector('b').textContent = `${index}. ${shot.title || shot.id}`;
+    back.querySelector('figcaption span').textContent = shot.intent || '';
+    const close = () => { back.remove(); document.removeEventListener('keydown', keys, true); };
+    const keys = event => { if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); } };
+    back.addEventListener('click', close);
+    document.addEventListener('keydown', keys, true);
+    (document.getElementById(SEL.overlay) || document.body).append(back);
   }
 
   // The dialog: which shots, and what should change

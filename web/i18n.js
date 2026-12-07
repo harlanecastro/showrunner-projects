@@ -86,6 +86,7 @@ const PT = {
   'Applied.': 'Aplicado.',
   'Save the project first.': 'Salve o projeto primeiro.',
   'Uploading…': 'Enviando…',
+  'Click to see it large': 'Clique para ver grande',
   'Make previews': 'Gerar prévias',
   'Make preview': 'Gerar prévia',
   'Redo preview': 'Refazer prévia',
