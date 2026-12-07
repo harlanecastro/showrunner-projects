@@ -1,6 +1,7 @@
 // Shot previews inside the Showrunner page: the Brief option, the Storyboard button, the pictures on the cards and in the shot panel,
 // and the dialog that asks for them. A first preview is made straight from the plan; a new one always comes with a note, for the showrunner.
 import { t } from './i18n.js';
+import { setPrefs } from './prefs.js';
 
 const BASE = new URL('../showrunner-projects/', location.href);
 // The Showrunner's markup this relies on, in one place: when it changes, a part does not appear and nothing else changes.
@@ -44,6 +45,7 @@ export function install({ state, actions, shotPoster, toast }) {
         event.preventDefault();
         const next = !doc().brief.previews;
         actions.ops([{ op: 'brief', fields: { previews: next, ...(next ? { plan_first: true } : {}) } }]);
+        setPrefs({ previews: next });  // the next productions start with the user's choice
       });
       const sibling = document.querySelector(SEL.briefSibling)?.closest('label') || anchor.closest('label');
       sibling.after(row);

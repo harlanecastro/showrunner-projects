@@ -1,6 +1,7 @@
 // Showrunner Projects, inside the Showrunner page: a "Project" selector in the new production dialog.
 // install(api) receives the Showrunner's own api object (the same module instance its pages use).
 import { t } from './i18n.js';
+import { prefs } from './prefs.js';
 
 const BASE = new URL('../showrunner-projects/', location.href);
 const LAST = 'showrunner-projects:last';
@@ -58,10 +59,13 @@ export function install(api, showrunner = {}) {
   api.create = async (title, kind, brief = {}) => {
     const projectId = chosen;
     chosen = '';
-    if (!projectId) return create(title, kind, brief);
+    let mine = {};  // the user's last choices (previews on or off), before the project's own defaults
+    try { mine = (await prefs()).previews ? { previews: true, plan_first: true } : {}; } catch (error) { console.warn('[showrunner-projects]', error); }
+    if (!projectId) return create(title, kind, { ...mine, ...brief });
     let defaults = {};
     try { const { kind: _kind, ...rest } = (await json(`api/projects/${projectId}`)).brief || {}; defaults = rest; } catch (error) { console.warn('[showrunner-projects]', error); }
-    const doc = await create(title, kind, { ...defaults, ...brief });
+    if (defaults.previews) defaults.plan_first = true;
+    const doc = await create(title, kind, { ...mine, ...defaults, ...(mine.previews ? mine : {}), ...brief });
     try {
       await json('api/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ production_id: doc.id, project_id: projectId }) });
     } catch (error) {

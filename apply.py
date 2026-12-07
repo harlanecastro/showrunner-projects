@@ -23,7 +23,10 @@ def apply_project(showrunner, store, production_id: str, project: dict[str, Any]
         return production.adopt(store.resolve(project["id"], path)) if path else ""
 
     ops: list[dict[str, Any]] = []
-    brief = {key: copy.deepcopy(value) for key, value in project["brief"].items() if key != "kind"}  # the production keeps the format it was made as
+    # the production keeps the format it was made as; previews only turn on (off is the user's own choice, made when the production was created)
+    brief = {key: copy.deepcopy(value) for key, value in project["brief"].items() if key != "kind" and not (key == "previews" and not value)}
+    if brief.get("previews"):
+        brief["plan_first"] = True
     if "templates" in brief:
         brief["templates"] = {**(doc["brief"].get("templates") or {}), **brief["templates"]}
     if brief:

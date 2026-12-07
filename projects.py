@@ -97,6 +97,23 @@ class ProjectStore:
         (self.root / "projects").mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
 
+    # The user's own choices for the next productions (whether they like previews), beside the projects.
+    PREF_KEYS = ("previews",)
+
+    def prefs(self) -> dict[str, Any]:
+        path = self.root / "prefs.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except Exception:
+            data = {}
+        return {key: data[key] for key in self.PREF_KEYS if key in data}
+
+    def save_prefs(self, fields: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            data = {**self.prefs(), **{key: bool(fields[key]) for key in self.PREF_KEYS if key in (fields or {})}}
+            _write_json(self.root / "prefs.json", data)
+            return data
+
     def folder(self, project_id: str) -> Path:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", project_id or ""):
             raise KeyError(f"No project has the id {project_id!r}.")

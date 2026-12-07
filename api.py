@@ -164,6 +164,14 @@ def create_app(plugin) -> FastAPI:
         except Exception as error:  # the Showrunner refused an operation (a locked member, a field it does not know)
             raise HTTPException(409, str(error))
 
+    @app.get("/api/prefs")
+    def read_prefs():
+        return store().prefs()
+
+    @app.put("/api/prefs")
+    def save_prefs(fields: dict[str, Any]):
+        return store().save_prefs(fields)
+
     @app.post("/api/previews")
     def make_previews(request: PreviewRequest):
         previews = getattr(plugin, "previews", None)
