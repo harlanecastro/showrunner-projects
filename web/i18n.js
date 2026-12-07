@@ -87,6 +87,8 @@ const PT = {
   'Save the project first.': 'Salve o projeto primeiro.',
   'Uploading…': 'Enviando…',
   'Click to see it large': 'Clique para ver grande',
+  'Previous preview': 'Prévia anterior',
+  'Next preview': 'Próxima prévia',
   'Make previews': 'Gerar prévias',
   'Make preview': 'Gerar prévia',
   'Redo preview': 'Refazer prévia',

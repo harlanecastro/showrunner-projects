@@ -133,19 +133,38 @@ export function install({ state, actions, shotPoster, toast }) {
     }
   }
 
-  // A preview at full size, to judge it: click or Esc closes it
+  // A preview at full size, to judge it: the arrows (or ← →) go through the shots that have one; a click outside or Esc closes it
   function lightbox(src, shot) {
-    const index = doc().shots.findIndex(item => item.id === shot.id) + 1;
-    const back = el(`<div class="modal-back wangp-ptbr-skip" ${MARK}-lightbox style="cursor:zoom-out;padding:24px">
-      <figure style="margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:96vw;max-height:94vh">
-        <img src="${esc(src)}" alt="" style="max-width:96vw;max-height:calc(94vh - 60px);object-fit:contain;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.5);background:#000">
-        <figcaption style="color:#eceef3;font-size:13px;text-align:center;max-width:900px"><b></b> <span style="opacity:.75"></span></figcaption>
-      </figure></div>`);
-    back.querySelector('b').textContent = `${index}. ${shot.title || shot.id}`;
-    back.querySelector('figcaption span').textContent = shot.intent || '';
+    const shots = () => doc().shots.filter(item => item.included !== false && previewOf(item));
+    let current = shot.id;
+    const arrow = (side, label) => `<button ${MARK}-${side} aria-label="${esc(label)}" title="${esc(label)}" style="position:absolute;top:50%;${side === 'prev' ? 'left' : 'right'}:18px;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(17,20,27,.78);color:#fff;font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center">${side === 'prev' ? '&#8249;' : '&#8250;'}</button>`;
+    const back = el(`<div class="modal-back wangp-ptbr-skip" ${MARK}-lightbox style="cursor:zoom-out;padding:24px 84px">
+      <figure style="margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:calc(100vw - 168px);max-height:94vh;cursor:default">
+        <img alt="" style="max-width:calc(100vw - 168px);max-height:calc(94vh - 60px);object-fit:contain;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.5);background:#000">
+        <figcaption style="color:#eceef3;font-size:13px;text-align:center;max-width:900px"><b></b> <span style="opacity:.75"></span> <span ${MARK}-count style="opacity:.5;margin-left:6px"></span></figcaption>
+      </figure>${arrow('prev', t('Previous preview'))}${arrow('next', t('Next preview'))}</div>`);
+    const show = id => {
+      const list = shots(), item = list.find(entry => entry.id === id) || shot, position = list.findIndex(entry => entry.id === item.id);
+      current = item.id;
+      back.querySelector('img').src = previewOf(item) || src;
+      back.querySelector('b').textContent = `${doc().shots.findIndex(entry => entry.id === item.id) + 1}. ${item.title || item.id}`;
+      back.querySelector('figcaption span').textContent = item.intent || '';
+      back.querySelector(`[${MARK}-count]`).textContent = list.length > 1 ? `${position + 1} / ${list.length}` : '';
+      back.querySelector(`[${MARK}-prev]`).style.visibility = position > 0 ? 'visible' : 'hidden';
+      back.querySelector(`[${MARK}-next]`).style.visibility = position >= 0 && position < list.length - 1 ? 'visible' : 'hidden';
+    };
+    const step = delta => { const list = shots(), position = list.findIndex(entry => entry.id === current); if (list[position + delta]) show(list[position + delta].id); };
     const close = () => { back.remove(); document.removeEventListener('keydown', keys, true); };
-    const keys = event => { if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); } };
-    back.addEventListener('click', close);
+    const keys = event => {
+      if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); }
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.stopPropagation(); event.preventDefault(); step(event.key === 'ArrowLeft' ? -1 : 1); }
+    };
+    back.addEventListener('click', event => {
+      if (event.target.closest(`[${MARK}-prev]`)) return step(-1);
+      if (event.target.closest(`[${MARK}-next]`)) return step(1);
+      if (!event.target.closest('figure')) close();
+    });
+    show(shot.id);
     document.addEventListener('keydown', keys, true);
     (document.getElementById(SEL.overlay) || document.body).append(back);
   }
