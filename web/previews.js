@@ -167,14 +167,22 @@ export function install({ state, actions, shotPoster, toast }) {
         card.querySelector('.fix-empty')?.remove();
         card.prepend(el(`<img ${MARK} src="${esc(src)}" alt="">`));
       }
-      if (dialog.querySelector(`[${MARK}-fix]`)) continue;
+      const ticked = dialog.querySelector(`[${MARK}-fix] input`);
+      if (ticked) {
+        const send = dialog.querySelector('[data-send]'), count = dialog.querySelectorAll('.fix-shot.on[data-shot]').length;
+        const label = `${t('Fix the preview')} (${count})`;
+        if (ticked.checked && send && send.textContent !== label) { send.textContent = label; send.classList.add('wangp-ptbr-skip'); }
+        continue;
+      }
       const anchor = dialog.querySelector('.fix-keep');
       if (!anchor) continue;
       const picked = () => [...dialog.querySelectorAll('.fix-shot.on[data-shot]')].map(card => shotOf(card.dataset.shot)).filter(Boolean);
       const unshot = picked().every(shot => !shot.takes?.length) && picked().some(shot => shot.preview);
       const row = el(`<label class="fix-keep wangp-ptbr-skip" ${MARK}-fix><input type="checkbox" ${unshot ? 'checked' : ''}> <span></span></label>`);
       row.querySelector('span').textContent = t('Fix the preview only: the showrunner changes these shots as you say and makes new previews, without shooting');
+      row.querySelector('input').addEventListener('change', () => dialog.querySelector('textarea')?.dispatchEvent(new Event('input')));  // the dialog redraws its own label
       (dialog.querySelector('.fix-version') || anchor).after(row);  // after the dialog's own boxes: it reads the first .fix-keep as its own
+      schedule();
     }
   }
 

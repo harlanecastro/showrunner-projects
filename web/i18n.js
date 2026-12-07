@@ -88,6 +88,7 @@ const PT = {
   'Uploading…': 'Enviando…',
   'Click to see it large': 'Clique para ver grande',
   'Fix the preview only: the showrunner changes these shots as you say and makes new previews, without shooting': 'Corrigir só a prévia: o showrunner muda estas cenas como você pedir e gera prévias novas, sem filmar',
+  'Fix the preview': 'Corrigir prévia',
   'Stop previews': 'Parar prévias',
   'The previews already made stay': 'As prévias já feitas continuam',
   'Previews stopped. The ones already made stay.': 'Prévias paradas. As que já foram feitas continuam.',
