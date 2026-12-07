@@ -38,5 +38,19 @@ audio { width: 100%; height: 32px; margin: 4px 0; }
 .files { display: flex; flex-direction: column; gap: 6px; }
 .file { display: grid; grid-template-columns: 64px 1fr 1fr auto; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
 .file img { width: 64px; height: 44px; object-fit: contain; background: #000; border-radius: 6px; }
+/* Dialogs: the Showrunner's modal */
+.modal-back { position: fixed; inset: 0; z-index: 90; background: rgba(4, 5, 8, .62); display: grid; place-items: center; animation: rise .15s cubic-bezier(.2, .7, .2, 1); }
+.modal { width: min(460px, calc(100vw - 40px)); background: #11141b; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5), 0 4px 14px rgba(0, 0, 0, .3); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.modal h3 { margin: 0; font-size: 17px; }
+.modal p { margin: 0; color: #b3b8c6; }
+.modal .input { background: #161a23; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; padding: 8px 11px; outline: none; }
+.modal .input:focus { border-color: rgba(255, 61, 129, .6); box-shadow: 0 0 0 3px rgba(255, 61, 129, .15); }
+.modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal .btn { height: 34px; padding: 0 14px; border-radius: 10px; }
+.modal .btn.ghost { background: transparent; border-color: transparent; }
+.modal .btn.ghost:hover { background: #1c212c; }
+.modal .btn.primary { border: 0; background: linear-gradient(120deg, #ff8a5b 0%, #ff3d81 45%, #8b5cf6 100%); color: #fff; font-weight: 600; box-shadow: 0 6px 20px rgba(255, 61, 129, .28); }
+.modal .btn.danger-fill { border: 0; background: #ff5d6c; color: #fff; font-weight: 600; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #222838; border: 1px solid var(--line); padding: 8px 14px; border-radius: 10px; }
 .empty { color: var(--muted); margin-top: 40px; }

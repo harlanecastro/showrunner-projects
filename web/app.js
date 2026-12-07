@@ -37,6 +37,34 @@ function el(tag, attrs = {}, ...children) {
   for (const child of children.flat()) if (child !== null && child !== undefined && child !== false) node.append(child.nodeType ? child : String(child));
   return node;
 }
+// Dialogs in the Showrunner's own shape: a title, a line of text, a field or not, Cancel and the action.
+function dialog({ title, text = '', field = false, value = '', placeholder = '', ok = t('Save'), danger = false }) {
+  return new Promise(resolve => {
+    const input = field ? el('input', { class: 'input', value, placeholder }) : null;
+    const back = el('div', { class: 'modal-back' },
+      el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+        el('h3', {}, title), text ? el('p', {}, text) : null, input,
+        el('div', { class: 'actions' }, el('button', { class: 'btn ghost', 'data-r': '0' }, t('Cancel')), el('button', { class: `btn ${danger ? 'danger-fill' : 'primary'}`, 'data-r': '1' }, ok))));
+    const close = result => { back.remove(); document.removeEventListener('keydown', keys, true); resolve(result); };
+    const accept = () => close(field ? input.value : true);
+    const keys = event => {
+      if (event.key === 'Escape') { event.preventDefault(); close(field ? null : false); }
+      if (event.key === 'Enter' && (!field || event.target === input)) { event.preventDefault(); accept(); }
+    };
+    back.addEventListener('click', event => {
+      if (event.target === back) return close(field ? null : false);
+      const button = event.target.closest('[data-r]');
+      if (button) button.dataset.r === '1' ? accept() : close(field ? null : false);
+    });
+    document.addEventListener('keydown', keys, true);
+    document.body.append(back);
+    (input || back.querySelector('[data-r="1"]')).focus();
+    input?.select();
+  });
+}
+const ask = options => dialog({ ...options, field: true });
+const confirmDialog = options => dialog(options);
+
 const fileUrl = path => `api/projects/${state.doc.id}/file?path=${encodeURIComponent(path)}`;
 function touch() { state.dirty = true; document.querySelector('.dirty')?.removeAttribute('hidden'); }
 
@@ -111,9 +139,11 @@ function drawSide() {
     el('p', { class: 'hint' }, t('Reusable settings for Showrunner productions: a series bible, a brand\'s design system.')),
     el('div', { class: 'bar' },
       el('button', { class: 'primary', onclick: guard(async () => {
-        const name = prompt(t('Name of the new project'));
-        if (!name) return;
-        const doc = await api('POST', 'projects', { name });
+        const name = await ask({ title: t('New project'), text: t('Its name (you can change it later, at the top of the page).'), placeholder: t('New project'), ok: t('Create') });
+        if (name === null) return;
+        if (state.dirty && !await discard()) return;
+        const doc = await api('POST', 'projects', { name: name.trim() || t('New project') });
+        state.dirty = false;
         await loadList(); await open(doc.id);
       }) }, t('New project')),
       el('button', { onclick: () => {
@@ -183,7 +213,7 @@ function draw() {
       el('button', { class: 'primary', onclick: guard(save) }, t('Save')),
       el('button', { onclick: guard(async () => { const copy = await api('POST', `projects/${doc.id}/duplicate`); await loadList(); await open(copy.id); }) }, t('Duplicate')),
       el('a', { class: 'btn', href: `api/projects/${doc.id}/export`, download: '' }, t('Export')),
-      el('button', { class: 'danger', onclick: guard(async () => { if (!confirm(t('Delete this project? It goes to the trash folder.'))) return; await api('DELETE', `projects/${doc.id}`); state.doc = null; await loadList(); draw(); }) }, t('Delete'))),
+      el('button', { class: 'danger', onclick: guard(async () => { if (!await confirmDialog({ title: t('Delete project?'), text: `"${doc.name}": ` + t('it goes to the trash folder of the projects, and the productions made from it keep what they already have.'), ok: t('Delete project'), danger: true })) return; state.dirty = false; await api('DELETE', `projects/${doc.id}`); state.doc = null; await loadList(); draw(); }) }, t('Delete'))),
 
     el('h2', {}, t('General')),
     text(t('Name'), doc, 'name'),
@@ -262,8 +292,11 @@ async function save() {
   draw();
   toast(t('Saved.'));
 }
+function discard() {
+  return confirmDialog({ title: t('Discard unsaved changes?'), text: t('The changes to this project since you last saved it will be lost.'), ok: t('Discard'), danger: true });
+}
 async function open(id) {
-  if (state.dirty && !confirm(t('Unsaved changes') + '?')) return;
+  if (state.dirty && id !== state.doc?.id && !await discard()) return;
   state.doc = await api('GET', `projects/${id}`);
   state.dirty = false;
   draw();
