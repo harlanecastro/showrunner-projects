@@ -142,14 +142,38 @@ class Previews:
         runner.director.start(production_id, "message", text, shots, False)
         return {"mode": "agent", "queued": False, "shots": shots}
 
+    def stop(self, production_id: str) -> dict[str, Any]:
+        """Stop the previews of a production: the ones waiting are dropped, the one being made is cancelled, a showrunner task making
+        previews is stopped. The previews already made stay."""
+        with self._lock:
+            dropped = list(self._queues.get(production_id) or [])
+            self._queues[production_id] = deque()
+            state = self._state.setdefault(production_id, {"errors": []})
+            current, job = state.get("current"), state.get("job")
+            if state.get("running"):
+                state["stopping"] = True
+        if job is not None:
+            try:
+                job.cancel()
+            except Exception:
+                traceback.print_exc()
+        agent = self._agent_shots(production_id)
+        if agent:
+            try:
+                self.showrunner().director.stop(production_id)
+            except Exception:
+                traceback.print_exc()
+        return {"dropped": dropped, "cancelled": current, "agent": agent}
+
     def queue(self, production_id: str, shots: list[str]) -> None:
         with self._lock:
             queue = self._queues.setdefault(production_id, deque())
             queue.extend(shot for shot in shots if shot not in queue)
             state = self._state.setdefault(production_id, {"errors": []})
             if state.get("running"):
+                state["stopping"] = False  # asked again after a stop: the new ones are made
                 return
-            state.update(running=True, errors=[])
+            state.update(running=True, errors=[], stopping=False)
         threading.Thread(target=self._work, args=(production_id,), name=f"Shot previews {production_id}", daemon=True).start()
 
     def _work(self, production_id: str) -> None:
@@ -166,12 +190,15 @@ class Previews:
                 try:
                     self._make(runner, production, shot_id)
                 except Exception as error:
-                    traceback.print_exc()
                     with self._lock:
-                        self._state[production_id]["errors"].append(f"{shot_id}: {error}")
+                        stopping = self._state[production_id].get("stopping")
+                    if not stopping:  # a stopped preview is no error
+                        traceback.print_exc()
+                        with self._lock:
+                            self._state[production_id]["errors"].append(f"{shot_id}: {error}")
         finally:
             with self._lock:
-                self._state.setdefault(production_id, {"errors": []}).update(running=False, current=None)
+                self._state.setdefault(production_id, {"errors": []}).update(running=False, current=None, job=None, stopping=False)
             runner.store.publish({"type": "previews", "production": production_id, "done": True})
 
     def _make(self, runner, production, shot_id: str) -> None:
@@ -181,10 +208,19 @@ class Previews:
             return
         settings = settings_for(runner, production, doc, shot, None, str)
         workspace = runner.host.production_workspace(doc["title"], production.folder / "media")
-        cancelled = lambda: False
+        state = self._state[production.id]
+        cancelled = lambda: bool(state.get("stopping"))
         with runner.host.gpu_turn(cancelled):  # after the showrunners at work, never beside a language model
+            if cancelled():
+                return
             job = runner.host.submit_generation(settings, workspace)
+            with self._lock:
+                state["job"] = job
             result = job.result()
+            with self._lock:
+                state["job"] = None
+        if cancelled() or getattr(result, "cancelled", False):
+            return
         files = list(getattr(result, "generated_files", None) or [])
         if not (getattr(result, "success", False) and files):
             errors = list(getattr(result, "errors", None) or []) or ["no picture was made"]

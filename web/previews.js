@@ -53,6 +53,29 @@ export function install({ state, actions, shotPoster, toast }) {
     row.querySelector('.toggle').classList.toggle('on', on);
   }
 
+  // Storyboard toolbar: "Stop previews", while some are being made
+  function stopButton() {
+    const tools = document.querySelector(SEL.tools), working = busy.queued.length || busy.current || busy.agent.length;
+    let button = tools?.querySelector(`[${MARK}-stop]`);
+    if (!tools || !working) { button?.remove(); return; }
+    const left = busy.queued.length + (busy.current ? 1 : 0) + busy.agent.length;
+    const label = `${t('Stop previews')} (${left})`;
+    if (!button) {
+      button = el(`<button class="btn small danger wangp-ptbr-skip" ${MARK}-stop title="${esc(t('The previews already made stay'))}"></button>`);
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await json(`api/previews/${encodeURIComponent(doc().id)}/stop`, { method: 'POST' });
+          say(t('Previews stopped. The ones already made stay.'), 'ok');
+          poll();
+        } catch (error) { say(error.message, 'error'); button.disabled = false; }
+      });
+      const make = tools.querySelector(`[${MARK}-button]`);
+      if (make) make.after(button); else tools.querySelector(SEL.shoot)?.before(button);
+    }
+    if (button.textContent !== label) button.textContent = label;
+  }
+
   // Storyboard toolbar: "Make previews"
   function toolbarButton() {
     const tools = document.querySelector(SEL.tools);
@@ -242,7 +265,7 @@ export function install({ state, actions, shotPoster, toast }) {
   setInterval(poll, 4000);
 
   let frame = 0;
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, cards, inspector]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, stopButton, cards, inspector]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
   new MutationObserver(schedule).observe(document.getElementById(SEL.app) || document.body, { childList: true, subtree: true });
   schedule();
   poll();

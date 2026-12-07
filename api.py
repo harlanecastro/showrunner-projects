@@ -184,6 +184,13 @@ def create_app(plugin) -> FastAPI:
         except RuntimeError as error:
             raise HTTPException(409, str(error))
 
+    @app.post("/api/previews/{production_id}/stop")
+    def stop_previews(production_id: str):
+        previews = getattr(plugin, "previews", None)
+        if previews is None:
+            raise HTTPException(503, "Shot previews are not available.")
+        return previews.stop(production_id)
+
     @app.get("/api/previews/{production_id}")
     def preview_status(production_id: str):
         previews = getattr(plugin, "previews", None)
