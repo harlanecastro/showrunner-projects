@@ -164,7 +164,7 @@ export function install({ state, actions, shotPoster, toast }) {
         const shot = shotOf(card.dataset.shot), src = previewOf(shot);
         if (!src || card.querySelector('img')) continue;
         card.querySelector('.fix-empty')?.remove();
-        card.prepend(el(`<img ${MARK} src="${esc(src)}" alt="">`));
+        card.prepend(el(`<img ${MARK} src="${esc(src)}" alt="" loading="lazy" decoding="async">`));
       }
     }
   }
@@ -243,7 +243,7 @@ export function install({ state, actions, shotPoster, toast }) {
       for (const shot of all) if (making(shot.id)) picked.delete(shot.id);  // a preview being made now cannot be asked for again
       strip.innerHTML = all.map((shot, index) => {
         const thumb = previewOf(shot) || shotPoster?.(shot) || '', busyNow = making(shot.id);
-        return `<button class="fix-shot ${picked.has(shot.id) ? 'on' : ''}" data-shot="${esc(shot.id)}" ${busyNow ? `disabled title="${esc(t('Making preview…'))}" style="opacity:.45;cursor:not-allowed"` : ''}>${thumb ? `<img src="${esc(thumb)}" alt="">` : '<div class="fix-empty"></div>'}<span>${index + 1}. ${esc(busyNow ? t('Making preview…') : shot.title || shot.id)}</span></button>`;
+        return `<button class="fix-shot ${picked.has(shot.id) ? 'on' : ''}" data-shot="${esc(shot.id)}" ${busyNow ? `disabled title="${esc(t('Making preview…'))}" style="opacity:.45;cursor:not-allowed"` : ''}>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async">` : '<div class="fix-empty"></div>'}<span>${index + 1}. ${esc(busyNow ? t('Making preview…') : shot.title || shot.id)}</span></button>`;
       }).join('');
       strip.scrollLeft = scroll;
       const chosen = all.filter(shot => picked.has(shot.id)), redo = chosen.filter(shot => shot.preview).length, text = note.value.trim();
