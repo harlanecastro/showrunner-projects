@@ -10,6 +10,7 @@ const SEL = {
   briefToggle: '#plan-first', briefSibling: '#review-edit',
   tools: '#sb-tools', shoot: '#shoot', tier: '[data-tier-toggle]', toolsRow: ':scope > .row:last-of-type',
   card: '#board article.shot[data-id]', cardMedia: '.shot-media', cardArt: '.ph-art, .ph', cardTag: '.shot-status .tag',
+  fixDialog: '.modal.fix-dialog', dialogBack: '.modal-back',
   inspector: '#side-inspector .inspector', player: '#i-player', playerArt: '.ph-art, .empty', verdict: '.verdict-row', bulk: '[data-bulk]',
 };
 const MARK = 'data-sr-preview';
@@ -156,6 +157,58 @@ export function install({ state, actions, shotPoster, toast }) {
     }
   }
 
+  // The Showrunner's "What should change?" dialog: previews as the shots' thumbnails, and "Fix the preview only", which asks the
+  // showrunner for new previews with the note instead of shooting
+  function fixDialog() {
+    for (const dialog of document.querySelectorAll(SEL.fixDialog)) {
+      for (const card of dialog.querySelectorAll('.fix-shot[data-shot]')) {
+        const shot = shotOf(card.dataset.shot), src = previewOf(shot);
+        if (!src || card.querySelector('img')) continue;
+        card.querySelector('.fix-empty')?.remove();
+        card.prepend(el(`<img ${MARK} src="${esc(src)}" alt="">`));
+      }
+      if (dialog.querySelector(`[${MARK}-fix]`)) continue;
+      const anchor = dialog.querySelector('.fix-keep');
+      if (!anchor) continue;
+      const picked = () => [...dialog.querySelectorAll('.fix-shot.on[data-shot]')].map(card => shotOf(card.dataset.shot)).filter(Boolean);
+      const unshot = picked().every(shot => !shot.takes?.length) && picked().some(shot => shot.preview);
+      const row = el(`<label class="fix-keep wangp-ptbr-skip" ${MARK}-fix><input type="checkbox" ${unshot ? 'checked' : ''}> <span></span></label>`);
+      row.querySelector('span').textContent = t('Fix the preview only: the showrunner changes these shots as you say and makes new previews, without shooting');
+      (dialog.querySelector('.fix-version') || anchor).after(row);  // after the dialog's own boxes: it reads the first .fix-keep as its own
+    }
+  }
+
+  async function fixPreviewsInstead(dialog) {
+    const shots = [...dialog.querySelectorAll('.fix-shot.on[data-shot]')].map(card => card.dataset.shot), note = dialog.querySelector('textarea')?.value.trim() || '';
+    if (!shots.length) { say(t('Click the shots whose previews you want.'), 'error'); return; }
+    if (!note && shots.some(id => shotOf(id)?.preview)) { say(t('Some of these shots already have a preview: say what should change, so the showrunner knows what to do.'), 'error'); return; }
+    try {
+      const result = await json('api/previews', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ production: doc().id, shots, note }) });
+      dialog.closest(SEL.dialogBack)?.remove();
+      say(result.mode === 'agent' ? (result.queued ? t('The showrunner will do it after its current task.') : t('The showrunner is on it.')) : `${t('Making previews')}: ${shots.length}`, 'ok');
+      poll();
+    } catch (error) { say(error.message, 'error'); }
+  }
+
+  // Before the dialog's own Send (and before other plugins' boxes): with "Fix the preview only" ticked, nothing is shot
+  const overlay = document.getElementById(SEL.overlay) || document.body;
+  const fixOnly = target => {
+    const dialog = target?.closest?.(SEL.fixDialog);
+    return dialog && dialog.querySelector(`[${MARK}-fix] input`)?.checked ? dialog : null;
+  };
+  overlay.addEventListener('click', event => {
+    const dialog = event.target.closest?.('[data-send]') && fixOnly(event.target);
+    if (!dialog) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    fixPreviewsInstead(dialog);
+  }, true);
+  overlay.addEventListener('keydown', event => {
+    const dialog = event.key === 'Enter' && (event.ctrlKey || event.metaKey) && fixOnly(event.target);
+    if (!dialog) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    fixPreviewsInstead(dialog);
+  }, true);
+
   // A preview at full size, to judge it: the arrows (or ← →) go through the shots that have one; a click outside or Esc closes it
   function lightbox(src, shot) {
     const shots = () => doc().shots.filter(item => item.included !== false && previewOf(item));
@@ -265,8 +318,9 @@ export function install({ state, actions, shotPoster, toast }) {
   setInterval(poll, 4000);
 
   let frame = 0;
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, stopButton, cards, inspector]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, stopButton, cards, inspector, fixDialog]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
   new MutationObserver(schedule).observe(document.getElementById(SEL.app) || document.body, { childList: true, subtree: true });
+  if (overlay !== document.body) new MutationObserver(schedule).observe(overlay, { childList: true, subtree: true });
   schedule();
   poll();
 }
