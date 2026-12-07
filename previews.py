@@ -64,22 +64,89 @@ def settings_for(showrunner, production, doc: dict[str, Any], shot: dict[str, An
     return settings
 
 
-def store_preview(showrunner, production, shot_id: str, made: str | Path, prompt: str, by: str, note: str = "") -> str:
-    """Keep the made picture as the shot's preview (its earlier ones stay on disk), and tell the pages."""
-    media = _sr("media")
-    folder = production.folder / "media" / "previews"
-    folder.mkdir(parents=True, exist_ok=True)
+def _set_preview(showrunner, production, shot_id: str, preview: dict[str, Any] | None) -> None:
+    """Write a shot's preview (None: it has none) and tell the pages: a key the Showrunner's operations do not write."""
     with production.lock:
         shot = next(item for item in production.doc["shots"] if item["id"] == shot_id)
-        number = int((shot.get(PREVIEW_KEY) or {}).get("number") or 0) + 1
-        stored = media.import_file(Path(made), folder, name=f"{shot_id}-{number}{Path(made).suffix or '.png'}")
-        shot[PREVIEW_KEY] = {"path": production.rel(stored), "prompt": prompt, "made": time.time(), "by": by, "note": note, "number": number}
+        if preview:
+            shot[PREVIEW_KEY] = preview
+        else:
+            shot.pop(PREVIEW_KEY, None)
         production.doc["revision"] += 1
         production.doc["updated"] = time.time()
         production.save()
         revision = production.doc["revision"]
     showrunner.store.publish({"type": "doc", "production": production.id, "revision": revision, "by": "system", "ops": ["preview"]})
-    return production.rel(stored)
+
+
+def _folder(production) -> Path:
+    return production.folder / "media" / "previews"
+
+
+def store_preview(showrunner, production, shot_id: str, made: str | Path, prompt: str, by: str, note: str = "") -> str:
+    """Keep the made picture as the shot's preview (its earlier ones stay, as its other versions), and tell the pages."""
+    import json
+    media = _sr("media")
+    folder = _folder(production)
+    folder.mkdir(parents=True, exist_ok=True)
+    with production.lock:
+        shot = next(item for item in production.doc["shots"] if item["id"] == shot_id)
+        known = [version["number"] for version in versions(production, shot_id)]
+        number = max([int((shot.get(PREVIEW_KEY) or {}).get("number") or 0), *known, 0]) + 1
+        stored = media.import_file(Path(made), folder, name=f"{shot_id}-{number}{Path(made).suffix or '.png'}")
+        record = {"path": production.rel(stored), "prompt": prompt, "made": time.time(), "by": by, "note": note, "number": number}
+        stored.with_suffix(".json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")  # what each version was made from
+    _set_preview(showrunner, production, shot_id, record)
+    return record["path"]
+
+
+def versions(production, shot_id: str) -> list[dict[str, Any]]:
+    """Every preview made for the shot, oldest first: its file, number and, when known, what it was made from."""
+    import json
+    folder = _folder(production)
+    found = []
+    pattern = re.compile(rf"^{re.escape(shot_id)}-(\d+)(?:-[0-9a-f]{{6}})?\.(png|jpe?g|webp)$", re.I)  # import_file adds a short unique suffix
+    for path in folder.glob(f"{shot_id}-*") if folder.is_dir() else []:
+        match = pattern.match(path.name)
+        if not match:
+            continue
+        record = {"path": production.rel(path), "number": int(match[1]), "made": path.stat().st_mtime}
+        sidecar = path.with_suffix(".json")
+        if sidecar.is_file():
+            try:
+                record = {**json.loads(sidecar.read_text(encoding="utf-8")), **record}
+            except Exception:
+                pass
+        found.append(record)
+    return sorted(found, key=lambda record: record["number"])
+
+
+def use_version(showrunner, production, shot_id: str, path: str) -> dict[str, Any]:
+    """Make one of the shot's earlier previews its preview again (the one its card shows and its take refers to)."""
+    record = next((version for version in versions(production, shot_id) if version["path"] == path), None)
+    if record is None:
+        raise KeyError(f"No such preview of {shot_id}: {path}")
+    _set_preview(showrunner, production, shot_id, {**record, "chosen": time.time()})
+    return record
+
+
+def remove_version(showrunner, production, shot_id: str, path: str) -> dict[str, Any]:
+    """Put a preview aside (media/previews/.trash, recoverable by hand). When it was the shot's preview, the newest one left takes its place."""
+    import shutil
+    record = next((version for version in versions(production, shot_id) if version["path"] == path), None)
+    if record is None:
+        raise KeyError(f"No such preview of {shot_id}: {path}")
+    trash = _folder(production) / ".trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    source = production.resolve(path)
+    for item in (source, source.with_suffix(".json")):
+        if item.is_file():
+            shutil.move(str(item), str(trash / item.name))
+    current = (next((shot for shot in production.snapshot()["shots"] if shot["id"] == shot_id), {}) or {}).get(PREVIEW_KEY) or {}
+    if current.get("path") == path:
+        left = versions(production, shot_id)
+        _set_preview(showrunner, production, shot_id, left[-1] if left else None)
+    return {"removed": path}
 
 
 class Previews:

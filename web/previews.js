@@ -25,7 +25,9 @@ async function json(path, options) {
 export function install({ state, actions, shotPoster, toast }) {
   if (window.__srPreviews) return;
   window.__srPreviews = true;
-  let busy = { queued: [], current: null, agent: [], errors: [] }, seenErrors = 0, dialogRefresh = null;
+  let busy = { queued: [], current: null, agent: [], errors: [] }, seenErrors = 0, dialogRefresh = null, ui = null;
+  // The Showrunner's own menu and confirm dialog (the same module its pages use)
+  import(new URL('../../showrunner/assets/js/ui.js', import.meta.url).href).then(module => { ui = module; }).catch(error => console.warn('[showrunner-projects] ui', error));
   const say = (text, kind = 'info') => (toast ? toast(text, kind) : console.log(text));
   const doc = () => state.doc;
   const shotOf = id => doc()?.shots?.find(shot => shot.id === id);
@@ -141,6 +143,7 @@ export function install({ state, actions, shotPoster, toast }) {
           player.after(caption);
         }
       }
+      if (src && !shot.takes?.length) versionStrip(root, player, shot);
       const row = root.querySelector(SEL.verdict);
       if (row && !row.querySelector(`[${MARK}-button]`)) {
         const button = el(`<button class="btn wangp-ptbr-skip" ${MARK}-button>${esc(shot.preview ? t('Redo preview') : t('Make preview'))}</button>`);
@@ -155,6 +158,52 @@ export function install({ state, actions, shotPoster, toast }) {
         bulk.append(button);
       }
     }
+  }
+
+  // The shot's previews, as the Showrunner shows a shot's takes: click one to use it, right-click to see it large or remove it
+  const versionCache = new Map();  // `${production}:${shot}:${preview path}` -> versions, while they are fetched or known
+  async function loadVersions(key, shot) {
+    if (versionCache.has(key)) return;
+    versionCache.set(key, null);
+    try {
+      versionCache.set(key, (await json(`api/previews/${encodeURIComponent(doc().id)}/${encodeURIComponent(shot.id)}/versions`)).versions);
+    } catch (error) { versionCache.delete(key); console.warn('[showrunner-projects] versions', error); return; }
+    schedule();
+  }
+  function versionStrip(root, player, shot) {
+    const key = `${doc().id}:${shot.id}:${shot.preview.path}`, list = versionCache.get(key);
+    let strip = root.querySelector(`[${MARK}-versions]`);
+    if (list === undefined) { loadVersions(key, shot); return; }
+    if (!list || list.length < 2) { strip?.remove(); return; }
+    if (strip?.dataset.key === key) return;
+    strip?.remove();
+    strip = el(`<div ${MARK}-versions class="wangp-ptbr-skip" style="margin-top:10px"><div class="label"></div><div class="takes"></div></div>`);
+    strip.dataset.key = key;
+    strip.querySelector('.label').innerHTML = `${esc(t('Previews'))} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">${esc(t('click to use · right-click to see it large or remove'))}</span>`;
+    strip.querySelector('.takes').innerHTML = list.map(version => `<div class="take ${version.path === shot.preview.path ? 'on' : ''}" data-preview-version="${esc(version.path)}" title="${esc(version.note || '')}">
+      <img src="${esc(actions.file(version.path))}" alt="" loading="lazy" decoding="async"><span class="take-label">P${version.number}</span></div>`).join('');
+    const use = path => json(`api/previews/${encodeURIComponent(doc().id)}/${encodeURIComponent(shot.id)}/use`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }).catch(error => say(error.message, 'error'));
+    const remove = async path => {
+      const ok = ui?.confirmDialog ? await ui.confirmDialog({ title: t('Remove this preview?'), text: t('It goes to the previews trash folder of the production.'), ok: t('Remove'), danger: true }) : confirm(t('Remove this preview?'));
+      if (!ok) return;
+      try { await json(`api/previews/${encodeURIComponent(doc().id)}/${encodeURIComponent(shot.id)}/remove`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }); versionCache.clear(); schedule(); }
+      catch (error) { say(error.message, 'error'); }
+    };
+    strip.querySelectorAll('[data-preview-version]').forEach(item => {
+      const path = item.dataset.previewVersion;
+      item.onclick = () => { if (path !== shot.preview.path) use(path); };
+      item.oncontextmenu = event => {
+        event.preventDefault();
+        const items = [
+          { label: t('Use this preview'), icon: 'check', action: () => use(path) },
+          { label: t('See it large'), icon: 'eye', action: () => lightbox(actions.file(path), shot, true) },
+          '-',
+          { label: t('Remove preview'), icon: 'trash', danger: true, action: () => remove(path) },
+        ];
+        if (ui?.menu) ui.menu({ x: event.clientX, y: event.clientY }, items); else lightbox(actions.file(path), shot, true);
+      };
+    });
+    (root.querySelector(`[${MARK}-caption]`) || player).after(strip);
   }
 
   // The Showrunner's "What should change?" dialog: the shots' previews as their thumbnails (it shows takes only)
@@ -192,8 +241,8 @@ export function install({ state, actions, shotPoster, toast }) {
   }).observe(document.body, { childList: true });
 
   // A preview at full size, to judge it: the arrows (or ← →) go through the shots that have one; a click outside or Esc closes it
-  function lightbox(src, shot) {
-    const shots = () => doc().shots.filter(item => item.included !== false && previewOf(item));
+  function lightbox(src, shot, fixed = false) {  // fixed: this picture only (an earlier version of a shot's preview), no arrows
+    const shots = () => fixed ? [] : doc().shots.filter(item => item.included !== false && previewOf(item));
     let current = shot.id;
     const arrow = (side, label) => `<button ${MARK}-${side} aria-label="${esc(label)}" title="${esc(label)}" style="position:absolute;top:50%;${side === 'prev' ? 'left' : 'right'}:18px;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(17,20,27,.78);color:#fff;padding:0;cursor:pointer;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none"><path d="${side === 'prev' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg></button>`;
     const back = el(`<div class="modal-back wangp-ptbr-skip" ${MARK}-lightbox style="cursor:zoom-out;padding:24px 84px">
@@ -204,7 +253,7 @@ export function install({ state, actions, shotPoster, toast }) {
     const show = id => {
       const list = shots(), item = list.find(entry => entry.id === id) || shot, position = list.findIndex(entry => entry.id === item.id);
       current = item.id;
-      back.querySelector('img').src = previewOf(item) || src;
+      back.querySelector('img').src = fixed ? src : previewOf(item) || src;
       back.querySelector('b').textContent = `${doc().shots.findIndex(entry => entry.id === item.id) + 1}. ${item.title || item.id}`;
       back.querySelector('figcaption span').textContent = item.intent || '';
       back.querySelector(`[${MARK}-count]`).textContent = list.length > 1 ? `${position + 1} / ${list.length}` : '';

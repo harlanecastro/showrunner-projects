@@ -27,6 +27,10 @@ class Applied(BaseModel):
     project_id: str
 
 
+class PreviewPath(BaseModel):
+    path: str
+
+
 class PreviewRequest(BaseModel):
     production: str
     shots: list[str]
@@ -190,6 +194,33 @@ def create_app(plugin) -> FastAPI:
         if previews is None:
             raise HTTPException(503, "Shot previews are not available.")
         return previews.stop(production_id)
+
+    def _production(production_id: str):
+        try:
+            return showrunner().store.get(production_id)
+        except KeyError as error:
+            raise HTTPException(404, str(error.args[0] if error.args else error))
+
+    @app.get("/api/previews/{production_id}/{shot_id}/versions")
+    def preview_versions(production_id: str, shot_id: str):
+        from .previews import versions
+        return {"versions": versions(_production(production_id), shot_id)}
+
+    @app.post("/api/previews/{production_id}/{shot_id}/use")
+    def use_preview(production_id: str, shot_id: str, request: PreviewPath):
+        from .previews import use_version
+        try:
+            return use_version(showrunner(), _production(production_id), shot_id, request.path)
+        except KeyError as error:
+            raise HTTPException(404, str(error.args[0] if error.args else error))
+
+    @app.post("/api/previews/{production_id}/{shot_id}/remove")
+    def remove_preview(production_id: str, shot_id: str, request: PreviewPath):
+        from .previews import remove_version
+        try:
+            return remove_version(showrunner(), _production(production_id), shot_id, request.path)
+        except KeyError as error:
+            raise HTTPException(404, str(error.args[0] if error.args else error))
 
     @app.get("/api/previews/{production_id}")
     def preview_status(production_id: str):
