@@ -1,0 +1,16 @@
+{
+  "name": "Showrunner Projects",
+  "author": "Harlane Castro",
+  "version": "1.0.0",
+  "description": "Reusable projects for the Showrunner: a series bible or a brand's design system (rules, cast, places, style, brief defaults, prompt rules, music recipe and brand files), picked when you name a new production.",
+  "date": "2026-12-07T18:00",
+  "wan2gp_version": "20.30",
+  "type": "extension",
+  "url": "https://github.com/harlanecastro/showrunner-projects",
+  "app_url": "/showrunner-projects",
+  "info_card": {
+    "tagline": "One bible for every production",
+    "description": "Keep a series' or a brand's cast, places, style and rules in a project, and start each Showrunner production from it.",
+    "details": "Extension · Showrunner · Projects"
+  }
+}
