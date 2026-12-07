@@ -27,6 +27,12 @@ class Applied(BaseModel):
     project_id: str
 
 
+class PreviewRequest(BaseModel):
+    production: str
+    shots: list[str]
+    note: str = ""
+
+
 def _saved_upload(upload: UploadFile) -> Path:
     handle = tempfile.NamedTemporaryFile(delete=False, suffix=Path(upload.filename or "").suffix)
     with handle:
@@ -157,5 +163,22 @@ def create_app(plugin) -> FastAPI:
             raise HTTPException(400, str(error.args[0] if error.args else error))
         except Exception as error:  # the Showrunner refused an operation (a locked member, a field it does not know)
             raise HTTPException(409, str(error))
+
+    @app.post("/api/previews")
+    def make_previews(request: PreviewRequest):
+        previews = getattr(plugin, "previews", None)
+        if previews is None:
+            raise HTTPException(503, "Shot previews are not available.")
+        try:
+            return previews.request(request.production, request.shots, request.note)
+        except KeyError as error:
+            raise HTTPException(404, str(error.args[0] if error.args else error))
+        except RuntimeError as error:
+            raise HTTPException(409, str(error))
+
+    @app.get("/api/previews/{production_id}")
+    def preview_status(production_id: str):
+        previews = getattr(plugin, "previews", None)
+        return previews.status(production_id) if previews is not None else {"queued": [], "current": None, "errors": [], "running": False, "agent": []}
 
     return app

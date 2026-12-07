@@ -26,6 +26,19 @@ In WanGP's Showrunner, a production's cast, places, style and rules live inside 
 
 Projects are stored in WanGP's settings folder, `settings/showrunner-projects/projects/<id>/` (`project.json` and `media/`), outside the plugin folder: updating or removing the plugin keeps them. Use **Export** and **Import** to move a project to another WanGP.
 
+## Shot previews
+
+The Showrunner's plan is words only: a shot's first picture comes when it is shot. Previews add one still picture per shot to review before shooting.
+
+- **Make previews** in the Brief (Directing): once the plan is ready, a preview of every shot is made. It also turns on the plan review, so nothing is shot before you look.
+- **Make previews** in the Storyboard toolbar, and **Make preview / Redo preview** in a shot's panel, open a dialog: pick the shots (one, several or all).
+  - A shot without a preview gets one straight from its plan: its prompt, with its cast and place pictures as references (H3-Image, the brief's image edits model). No language model takes part.
+  - A shot that already has a preview is made again only with a note saying what should change. The note goes to the showrunner, which changes the shots as it asks, makes their new previews with the plugin's `preview` action and stops without shooting.
+- The preview shows on the shot's card and in its panel until the shot has a take.
+- **The last preview of a shot becomes one of its reference pictures** when it is shot, after its cast and place pictures: never its first frame. The showrunner is told to bind it in the shot's prompt, and if the prompt does not name it, a sentence saying what it is is added at render time.
+
+Previews are kept in the production's folder (`media/previews/`) and on the shot (`preview` key of the production document).
+
 ## Installation
 
 In WanGP: **Apps & PlugIn Manager → Install from URL** → `https://github.com/harlanecastro/showrunner-projects` → enable it → restart WanGP.

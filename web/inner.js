@@ -14,9 +14,12 @@ async function json(path, options) {
   return data;
 }
 
-export function install(api) {
+export function install(api, showrunner = {}) {
   if (window.__srProjects) return;
   window.__srProjects = true;
+  if (showrunner.state && showrunner.actions) {
+    import('./previews.js').then(module => module.install(showrunner)).catch(error => console.error('[showrunner-projects] previews', error));
+  }
   let armed = 0;  // when a format tile was clicked: the next name dialog is a new production's
   let chosen = '';
 

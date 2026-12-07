@@ -1,0 +1,200 @@
+// Shot previews inside the Showrunner page: the Brief option, the Storyboard button, the pictures on the cards and in the shot panel,
+// and the dialog that asks for them. A first preview is made straight from the plan; a new one always comes with a note, for the showrunner.
+import { t } from './i18n.js';
+
+const BASE = new URL('../showrunner-projects/', location.href);
+// The Showrunner's markup this relies on, in one place: when it changes, a part does not appear and nothing else changes.
+const SEL = {
+  app: 'app', overlay: 'overlay-root',
+  briefToggle: '#plan-first', briefSibling: '#review-edit',
+  tools: '#sb-tools', shoot: '#shoot', tier: '[data-tier-toggle]', toolsRow: ':scope > .row:last-of-type',
+  card: '#board article.shot[data-id]', cardMedia: '.shot-media', cardArt: '.ph-art, .ph', cardTag: '.shot-status .tag',
+  inspector: '#side-inspector .inspector', player: '#i-player', playerArt: '.ph-art, .empty', verdict: '.verdict-row', bulk: '[data-bulk]',
+};
+const MARK = 'data-sr-preview';
+
+async function json(path, options) {
+  const response = await fetch(new URL(path, BASE), options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || `${response.status} ${response.statusText}`);
+  return data;
+}
+
+export function install({ state, actions, shotPoster, toast }) {
+  if (window.__srPreviews) return;
+  window.__srPreviews = true;
+  let busy = { queued: [], current: null, agent: [], errors: [] }, seenErrors = 0;
+  const say = (text, kind = 'info') => (toast ? toast(text, kind) : console.log(text));
+  const doc = () => state.doc;
+  const shotOf = id => doc()?.shots?.find(shot => shot.id === id);
+  const previewOf = shot => shot?.preview?.path ? actions.file(shot.preview.path) : '';
+  const making = id => busy.current === id || busy.queued.includes(id) || busy.agent.includes(id);
+  const el = (html) => { const box = document.createElement('div'); box.innerHTML = html.trim(); return box.firstElementChild; };
+  const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // Brief: the option, beside "Review the plan before shooting"
+  function briefToggle() {
+    const anchor = document.querySelector(SEL.briefToggle);
+    if (!anchor || !doc()) return;
+    const on = !!doc().brief.previews;
+    let row = document.querySelector(`[${MARK}-toggle]`);
+    if (!row) {
+      row = el(`<label class="row wangp-ptbr-skip" ${MARK}-toggle style="gap:12px;cursor:pointer"><span class="toggle"></span><span><b>${esc(t('Make previews'))}</b><br><span class="muted">${esc(t('Once the plan is ready, one picture of each shot for you to review before shooting. It also turns on the plan review.'))}</span></span></label>`);
+      row.addEventListener('click', event => {
+        event.preventDefault();
+        const next = !doc().brief.previews;
+        actions.ops([{ op: 'brief', fields: { previews: next, ...(next ? { plan_first: true } : {}) } }]);
+      });
+      const sibling = document.querySelector(SEL.briefSibling)?.closest('label') || anchor.closest('label');
+      sibling.after(row);
+    }
+    row.querySelector('.toggle').classList.toggle('on', on);
+  }
+
+  // Storyboard toolbar: "Make previews"
+  function toolbarButton() {
+    const tools = document.querySelector(SEL.tools);
+    if (!tools || tools.querySelector(`[${MARK}-button]`) || !doc()?.shots?.length) return;
+    const button = el(`<button class="btn small wangp-ptbr-skip" ${MARK}-button title="${esc(t('A picture of each shot, to review before shooting'))}">${esc(t('Make previews'))}</button>`);
+    button.addEventListener('click', () => {
+      const picked = [...(state.selection || [])];
+      const missing = doc().shots.filter(shot => shot.included !== false && !shot.preview && !shot.takes?.length).map(shot => shot.id);
+      openDialog(picked.length ? picked : missing.length ? missing : doc().shots.filter(shot => shot.included !== false).map(shot => shot.id));
+    });
+    const shoot = tools.querySelector(SEL.shoot), tier = tools.querySelector(SEL.tier), row = tools.querySelector(SEL.toolsRow);
+    if (shoot) shoot.before(button); else if (tier) tier.after(button); else (row || tools).append(button);
+  }
+
+  // Cards: the preview where a shot without a take shows its placeholder
+  function cards() {
+    for (const card of document.querySelectorAll(SEL.card)) {
+      const shot = shotOf(card.dataset.id);
+      if (!shot || shot.takes?.length) continue;
+      const src = previewOf(shot), media = card.querySelector(SEL.cardMedia);
+      if (src && media) {
+        let img = media.querySelector(`img[${MARK}]`);
+        if (!img || img.getAttribute('src') !== src) {
+          media.querySelectorAll(SEL.cardArt).forEach(node => node.remove());
+          img?.remove();
+          img = el(`<img ${MARK} src="${esc(src)}" alt="" loading="lazy" draggable="false">`);
+          media.prepend(img);
+        }
+      }
+      const tag = card.querySelector(SEL.cardTag), text = making(shot.id) ? t('Making preview…') : src ? t('Preview') : '';
+      if (tag && text && tag.textContent !== text) { tag.dataset.srOriginal ??= tag.textContent; tag.textContent = text; tag.classList.add('wangp-ptbr-skip'); }
+      else if (tag && !text && tag.dataset.srOriginal !== undefined && tag.textContent !== tag.dataset.srOriginal) tag.textContent = tag.dataset.srOriginal;
+    }
+  }
+
+  // Shot panel: the preview in the player, and the button to (re)make it
+  function inspector() {
+    const root = document.querySelector(SEL.inspector);
+    if (!root || !doc()) return;
+    const ids = [...(state.selection || [])];
+    if (ids.length === 1) {
+      const shot = shotOf(ids[0]);
+      if (!shot) return;
+      const player = root.querySelector(SEL.player), src = previewOf(shot);
+      if (player && src && !shot.takes?.length) {
+        const img = player.querySelector(`img[${MARK}]`);
+        if (!img || img.getAttribute('src') !== src) {
+          player.querySelectorAll(SEL.playerArt).forEach(node => node.remove());
+          img?.remove();
+          if (getComputedStyle(player).position === 'static') player.style.position = 'relative';
+          player.prepend(el(`<img ${MARK} src="${esc(src)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000">`));
+        }
+      }
+      const row = root.querySelector(SEL.verdict);
+      if (row && !row.querySelector(`[${MARK}-button]`)) {
+        const button = el(`<button class="btn wangp-ptbr-skip" ${MARK}-button>${esc(shot.preview ? t('Redo preview') : t('Make preview'))}</button>`);
+        button.addEventListener('click', () => openDialog([shot.id]));
+        row.append(button);
+      }
+    } else if (ids.length > 1) {
+      const bulk = root.querySelector(SEL.bulk)?.parentElement;
+      if (bulk && !bulk.querySelector(`[${MARK}-button]`)) {
+        const button = el(`<button class="btn wangp-ptbr-skip" ${MARK}-button>${esc(t('Previews'))} (${ids.length})</button>`);
+        button.addEventListener('click', () => openDialog([...(state.selection || [])]));
+        bulk.append(button);
+      }
+    }
+  }
+
+  // The dialog: which shots, and what should change
+  function openDialog(ids) {
+    const all = doc().shots.filter(shot => shot.included !== false);
+    const picked = new Set(ids.filter(id => all.some(shot => shot.id === id)));
+    const back = el(`<div class="modal-back wangp-ptbr-skip"><div class="modal fix-dialog" role="dialog" aria-modal="true"><h3>${esc(t('Shot previews'))}</h3>
+      <div class="row" style="gap:8px"><button class="btn small ghost" data-all>${esc(t('All shots'))}</button><button class="btn small ghost" data-none>${esc(t('None'))}</button></div>
+      <div class="fix-shots"></div>
+      <textarea class="textarea" rows="3" placeholder="${esc(t('What should change? Tato on the left, closer framing, the umbrella yellow…'))}"></textarea>
+      <p class="fix-hint"></p>
+      <div class="actions"><button class="btn ghost" data-cancel>${esc(t('Cancel'))}</button><button class="btn primary" data-send></button></div></div></div>`);
+    const strip = back.querySelector('.fix-shots'), note = back.querySelector('textarea'), send = back.querySelector('[data-send]'), hint = back.querySelector('.fix-hint');
+    const refresh = () => {
+      const scroll = strip.scrollLeft;
+      strip.innerHTML = all.map((shot, index) => {
+        const thumb = previewOf(shot) || shotPoster?.(shot) || '';
+        return `<button class="fix-shot ${picked.has(shot.id) ? 'on' : ''}" data-shot="${esc(shot.id)}">${thumb ? `<img src="${esc(thumb)}" alt="">` : '<div class="fix-empty"></div>'}<span>${index + 1}. ${esc(shot.title || shot.id)}</span></button>`;
+      }).join('');
+      strip.scrollLeft = scroll;
+      const chosen = all.filter(shot => picked.has(shot.id)), redo = chosen.filter(shot => shot.preview).length, text = note.value.trim();
+      send.disabled = !chosen.length || (redo > 0 && !text);
+      send.textContent = text ? t('Ask the showrunner') : `${t('Make previews')} (${chosen.length})`;
+      hint.textContent = !chosen.length ? t('Click the shots whose previews you want.')
+        : redo && !text ? t('Some of these shots already have a preview: say what should change, so the showrunner knows what to do.')
+        : text ? t('The showrunner changes these shots as your note says and makes their new previews. Nothing is shot.')
+        : t('The previews are made straight from the plan, one shot after another, with the cast and place pictures. Nothing is shot.');
+    };
+    const close = () => back.remove();
+    const submit = async () => {
+      if (send.disabled) return;
+      const shots = all.filter(shot => picked.has(shot.id)).map(shot => shot.id);
+      send.disabled = true;
+      try {
+        const result = await json('api/previews', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ production: doc().id, shots, note: note.value.trim() }) });
+        close();
+        say(result.mode === 'agent' ? (result.queued ? t('The showrunner will do it after its current task.') : t('The showrunner is on it.')) : `${t('Making previews')}: ${shots.length}`, 'ok');
+        poll();
+      } catch (error) { say(error.message, 'error'); send.disabled = false; }
+    };
+    back.addEventListener('click', event => {
+      if (event.target === back || event.target.closest('[data-cancel]')) return close();
+      if (event.target.closest('[data-send]')) return submit();
+      if (event.target.closest('[data-all]')) all.forEach(shot => picked.add(shot.id));
+      else if (event.target.closest('[data-none]')) picked.clear();
+      else if (event.target.closest('.fix-shot')) { const id = event.target.closest('.fix-shot').dataset.shot; picked.has(id) ? picked.delete(id) : picked.add(id); }
+      else return;
+      refresh();
+    });
+    back.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.stopPropagation(); close(); }
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) submit();
+    });
+    note.addEventListener('input', refresh);
+    refresh();
+    (document.getElementById(SEL.overlay) || document.body).append(back);
+    strip.querySelector('.fix-shot.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    note.focus();
+  }
+
+  // What is being made, for the cards' tags
+  async function poll() {
+    if (!doc()?.id) return;
+    try {
+      const next = await json(`api/previews/${encodeURIComponent(doc().id)}`);
+      if (next.errors.length > seenErrors) say(next.errors.at(-1), 'error');
+      seenErrors = next.errors.length;
+      const changed = JSON.stringify([busy.queued, busy.current, busy.agent]) !== JSON.stringify([next.queued, next.current, next.agent]);
+      busy = next;
+      if (changed) schedule();
+    } catch { /* the page keeps working without it */ }
+  }
+  setInterval(poll, 4000);
+
+  let frame = 0;
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, cards, inspector]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
+  new MutationObserver(schedule).observe(document.getElementById(SEL.app) || document.body, { childList: true, subtree: true });
+  schedule();
+  poll();
+}

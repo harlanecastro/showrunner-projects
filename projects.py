@@ -24,7 +24,7 @@ SCHEMA = 1
 
 # Brief keys a project may preset. Media of a production (song, source, references) and its singers stay out: they belong to one production.
 BRIEF_KEYS = ("kind", "text", "script", "duration_s", "aspect", "resolution", "draft_resolution", "style_tags", "style", "pacing", "language",
-              "plan_first", "review_before_edit", "read_other_productions", "budget_minutes", "shot_min_s", "shot_max_s", "voices_from_model", "templates")
+              "plan_first", "review_before_edit", "previews", "read_other_productions", "budget_minutes", "shot_min_s", "shot_max_s", "voices_from_model", "templates")
 STYLE_KEYS = ("look", "palette", "camera", "lighting", "notes", "text_design", "props")
 MEMBER_KEYS = ("name", "role", "description", "images", "master", "voice", "voice_description", "voice_text", "locked", "looks")
 MUSIC_KEYS = ("style_prompt", "exclude", "bpm", "key", "duration_s", "language", "lyrics_rules")

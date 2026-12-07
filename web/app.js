@@ -239,6 +239,7 @@ function draw() {
     text(t('Concept template'), brief, 'text', { area: true, rows: 3 }),
     check(t('Review the plan before shooting'), brief, 'plan_first'),
     check(t('Review the takes before the edit'), brief, 'review_before_edit'),
+    check(t('Make previews after planning'), brief, 'previews'),
     check(t('Let the showrunner look at other productions'), brief, 'read_other_productions'),
     check(t('The video model says the lines'), brief, 'voices_from_model'),
     el('h3', { class: 'hint' }, t('Models')),

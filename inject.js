@@ -9,7 +9,10 @@
 
   // Runs INSIDE the Showrunner iframe as a module; the rest of the code is served by the plugin (inner.js).
   var INNER = "import { api } from './assets/js/api.js';\n" +
-    "import(new URL('../showrunner-projects/assets/inner.js', location.href).href).then(m => m.install(api)).catch(e => console.error('[showrunner-projects]', e));";
+    "import { state, actions } from './assets/js/app.js';\n" +
+    "import { shotPoster } from './assets/js/storyboard.js';\n" +
+    "import { toast } from './assets/js/ui.js';\n" +
+    "import(new URL('../showrunner-projects/assets/inner.js', location.href).href).then(m => m.install(api, { state, actions, shotPoster, toast })).catch(e => console.error('[showrunner-projects]', e));";
 
   function install(frame) {
     try {
