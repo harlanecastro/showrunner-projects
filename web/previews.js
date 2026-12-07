@@ -25,7 +25,7 @@ async function json(path, options) {
 export function install({ state, actions, shotPoster, toast }) {
   if (window.__srPreviews) return;
   window.__srPreviews = true;
-  let busy = { queued: [], current: null, agent: [], errors: [] }, seenErrors = 0;
+  let busy = { queued: [], current: null, agent: [], errors: [] }, seenErrors = 0, dialogRefresh = null;
   const say = (text, kind = 'info') => (toast ? toast(text, kind) : console.log(text));
   const doc = () => state.doc;
   const shotOf = id => doc()?.shots?.find(shot => shot.id === id);
@@ -240,9 +240,10 @@ export function install({ state, actions, shotPoster, toast }) {
     const strip = back.querySelector('.fix-shots'), note = back.querySelector('textarea'), send = back.querySelector('[data-send]'), hint = back.querySelector('.fix-hint');
     const refresh = () => {
       const scroll = strip.scrollLeft;
+      for (const shot of all) if (making(shot.id)) picked.delete(shot.id);  // a preview being made now cannot be asked for again
       strip.innerHTML = all.map((shot, index) => {
-        const thumb = previewOf(shot) || shotPoster?.(shot) || '';
-        return `<button class="fix-shot ${picked.has(shot.id) ? 'on' : ''}" data-shot="${esc(shot.id)}">${thumb ? `<img src="${esc(thumb)}" alt="">` : '<div class="fix-empty"></div>'}<span>${index + 1}. ${esc(shot.title || shot.id)}</span></button>`;
+        const thumb = previewOf(shot) || shotPoster?.(shot) || '', busyNow = making(shot.id);
+        return `<button class="fix-shot ${picked.has(shot.id) ? 'on' : ''}" data-shot="${esc(shot.id)}" ${busyNow ? `disabled title="${esc(t('Making preview…'))}" style="opacity:.45;cursor:not-allowed"` : ''}>${thumb ? `<img src="${esc(thumb)}" alt="">` : '<div class="fix-empty"></div>'}<span>${index + 1}. ${esc(busyNow ? t('Making preview…') : shot.title || shot.id)}</span></button>`;
       }).join('');
       strip.scrollLeft = scroll;
       const chosen = all.filter(shot => picked.has(shot.id)), redo = chosen.filter(shot => shot.preview).length, text = note.value.trim();
@@ -253,10 +254,11 @@ export function install({ state, actions, shotPoster, toast }) {
         : text ? t('The showrunner changes these shots as your note says and makes their new previews. Nothing is shot.')
         : t('The previews are made straight from the plan, one shot after another, with the cast and place pictures. Nothing is shot.');
     };
-    const close = () => back.remove();
+    const close = () => { back.remove(); if (dialogRefresh === refresh) dialogRefresh = null; };
+    dialogRefresh = refresh;  // redrawn when what is being made changes
     const submit = async () => {
       if (send.disabled) return;
-      const shots = all.filter(shot => picked.has(shot.id)).map(shot => shot.id);
+      const shots = all.filter(shot => picked.has(shot.id) && !making(shot.id)).map(shot => shot.id);
       send.disabled = true;
       try {
         const result = await json('api/previews', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ production: doc().id, shots, note: note.value.trim() }) });
@@ -268,9 +270,9 @@ export function install({ state, actions, shotPoster, toast }) {
     back.addEventListener('click', event => {
       if (event.target === back || event.target.closest('[data-cancel]')) return close();
       if (event.target.closest('[data-send]')) return submit();
-      if (event.target.closest('[data-all]')) all.forEach(shot => picked.add(shot.id));
+      if (event.target.closest('[data-all]')) all.forEach(shot => { if (!making(shot.id)) picked.add(shot.id); });
       else if (event.target.closest('[data-none]')) picked.clear();
-      else if (event.target.closest('.fix-shot')) { const id = event.target.closest('.fix-shot').dataset.shot; picked.has(id) ? picked.delete(id) : picked.add(id); }
+      else if (event.target.closest('.fix-shot:not(:disabled)')) { const id = event.target.closest('.fix-shot').dataset.shot; picked.has(id) ? picked.delete(id) : picked.add(id); }
       else return;
       refresh();
     });
@@ -294,7 +296,7 @@ export function install({ state, actions, shotPoster, toast }) {
       seenErrors = next.errors.length;
       const changed = JSON.stringify([busy.queued, busy.current, busy.agent]) !== JSON.stringify([next.queued, next.current, next.agent]);
       busy = next;
-      if (changed) schedule();
+      if (changed) { schedule(); dialogRefresh?.(); }
     } catch { /* the page keeps working without it */ }
   }
   setInterval(poll, 4000);
