@@ -11,9 +11,11 @@ const SEL = {
   tools: '#sb-tools', shoot: '#shoot', tier: '[data-tier-toggle]', toolsRow: ':scope > .row:last-of-type',
   card: '#board article.shot[data-id]', cardMedia: '.shot-media', cardArt: '.ph-art, .ph', cardTag: '.shot-status .tag',
   fixDialog: '.modal.fix-dialog', menu: '.menu[role="menu"]', cardAny: '#board article.shot', panelMore: '#i-more',
-  inspector: '#side-inspector .inspector', player: '#i-player', playerArt: '.ph-art, .empty', verdict: '.verdict-row', bulk: '[data-bulk]',
+  inspector: '#side-inspector .inspector', lock: '#i-lock', player: '#i-player', playerArt: '.ph-art, .empty', verdict: '.verdict-row', bulk: '[data-bulk]',
 };
 const MARK = 'data-sr-preview';
+// The Showrunner's own check icon (ui.js icon('check')), so the preview's ✓ looks like the take's
+const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 
 async function json(path, options) {
   const response = await fetch(new URL(path, BASE), options);
@@ -225,21 +227,23 @@ export function install({ state, actions, shotPoster, toast }) {
         button.addEventListener('click', () => openDialog([shot.id]));
         row.append(button);
       }
-      // ✓ the preview, right under the picture: before a take only (once shot, the take's own ✓ is the one that counts)
+      // ✓ the preview, in the panel's head next to the lock, as the Showrunner's own ✓ of a take: before a take only
+      // (once shot, the take's own ✓ is the one that counts)
+      const lock = root.querySelector(SEL.lock);
       let check = root.querySelector(`[${MARK}-approve]`);
-      if (!player || !src || shot.takes?.length || making(shot.id)) check?.remove();
+      if (!lock || !src || shot.takes?.length || making(shot.id)) check?.remove();
       else {
         if (!check || check.dataset.shot !== shot.id) {
           check?.remove();
-          check = el(`<button class="btn approve wangp-ptbr-skip" ${MARK}-approve style="display:block;width:100%;margin-top:8px"></button>`);
+          check = el(`<button class="btn small icon approve" ${MARK}-approve>${CHECK_ICON}</button>`);
           check.dataset.shot = shot.id;
           check.addEventListener('click', () => approve([shot.id], !approved(shotOf(shot.id))));
         }
-        if (check.previousElementSibling !== player) player.after(check);
+        if (check.previousElementSibling !== lock) lock.after(check);
         const yes = approved(shot);
-        label(check, yes ? `✓ ${t('Preview approved')}` : `✓ ${t('Approve preview')}`,
-          yes ? t('Approved: click to take your approval back') : t('Mark this preview as the one you want. Optional: shooting never waits for it.'), yes);
-        check.style.color = yes ? 'var(--green)' : '';
+        check.classList.toggle('active', yes);
+        const title = yes ? t('Preview approved: click to take your approval back') : t('Approve this preview. Optional: shooting never waits for it.');
+        if (check.title !== title) check.title = title;
       }
     } else if (ids.length > 1) {
       const bulk = root.querySelector(SEL.bulk)?.parentElement;

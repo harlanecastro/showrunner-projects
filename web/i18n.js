@@ -13,6 +13,8 @@ const PT = {
   'The showrunner shoots only the shots whose preview you approved. Shoot still shoots them all: approving is optional.': 'O showrunner filma só os planos com prévia aprovada. Filmar continua filmando todos: aprovar é opcional.',
   'Preview approved': 'Prévia aprovada',
   'Approve preview': 'Aprovar prévia',
+  'Preview approved: click to take your approval back': 'Prévia aprovada: clique para retirar a aprovação',
+  'Approve this preview. Optional: shooting never waits for it.': 'Aprovar esta prévia. É opcional: a filmagem nunca espera por isso.',
   'Approve previews': 'Aprovar prévias',
   'Take approval back': 'Retirar aprovação',
   'Approved: click to take your approval back': 'Aprovada: clique para retirar a aprovação',
