@@ -1,6 +1,11 @@
 // The plugin's own translations: English by default, Portuguese (Brazil) when WanGP's page is in Portuguese.
 const PT = {
   'Project': 'Projeto',
+  'filter:all': 'Todos',
+  'filter:todo': 'A filmar',
+  'filter:review': 'Para revisar',
+  'filter:approved': 'Aprovados',
+  'filter:excluded': 'Excluídos',
   'None': 'Nenhum',
   'The production was created, but the project could not be applied:': 'A produção foi criada, mas não foi possível aplicar o projeto:',
   'Projects': 'Projetos',
@@ -146,4 +151,5 @@ function portuguese() {
 }
 
 const USE_PT = portuguese();
-export const t = text => (USE_PT && PT[text]) || text;
+// fallback: the text shown when there is no translation (for keys that are not the English text itself).
+export const t = (text, fallback = text) => (USE_PT && PT[text]) || fallback;

@@ -58,17 +58,25 @@ export function install(api, showrunner = {}) {
   // The Board's time estimate says nothing before the first take ("Time estimate after the first take"): hide that line,
   // in English or translated. A real estimate ("about 12 min") still shows.
   const NO_ESTIMATE = /^(Time estimate after the first take|Estimativa de tempo depois da primeira tomada)$/;
+  // The Board's filters name groups of shots: translated word by word they mixed gender and number, so they get their own labels.
+  const FILTER_LABELS = { all: 'All', todo: 'To shoot', review: 'To review', approved: 'Approved', excluded: 'Excluded' };
   let pending = 0;
-  const hideEmptyEstimate = () => {
+  const tidyBoard = () => {
     pending = 0;
     for (const stat of document.querySelectorAll('.stat')) {
       const hide = NO_ESTIMATE.test(stat.textContent.trim());
       if (hide !== (stat.style.display === 'none')) stat.style.display = hide ? 'none' : '';
     }
+    for (const chip of document.querySelectorAll('.filters [data-filter]')) {
+      const label = FILTER_LABELS[chip.dataset.filter] && t('filter:' + chip.dataset.filter, FILTER_LABELS[chip.dataset.filter]);
+      if (!label) continue;
+      chip.classList.add('wangp-ptbr-skip');
+      if (chip.textContent !== label) chip.textContent = label;
+    }
   };
-  new MutationObserver(() => { pending ||= requestAnimationFrame(hideEmptyEstimate); })
+  new MutationObserver(() => { pending ||= requestAnimationFrame(tidyBoard); })
     .observe(document.body, { childList: true, subtree: true, characterData: true });
-  hideEmptyEstimate();
+  tidyBoard();
 
   const create = api.create;
   api.create = async (title, kind, brief = {}) => {
