@@ -55,6 +55,21 @@ export function install(api, showrunner = {}) {
   const root = document.getElementById(SEL.root) || document.body;
   new MutationObserver(() => root.querySelectorAll(SEL.dialog).forEach(enhance)).observe(root, { childList: true, subtree: true });
 
+  // The Board's time estimate says nothing before the first take ("Time estimate after the first take"): hide that line,
+  // in English or translated. A real estimate ("about 12 min") still shows.
+  const NO_ESTIMATE = /^(Time estimate after the first take|Estimativa de tempo depois da primeira tomada)$/;
+  let pending = 0;
+  const hideEmptyEstimate = () => {
+    pending = 0;
+    for (const stat of document.querySelectorAll('.stat')) {
+      const hide = NO_ESTIMATE.test(stat.textContent.trim());
+      if (hide !== (stat.style.display === 'none')) stat.style.display = hide ? 'none' : '';
+    }
+  };
+  new MutationObserver(() => { pending ||= requestAnimationFrame(hideEmptyEstimate); })
+    .observe(document.body, { childList: true, subtree: true, characterData: true });
+  hideEmptyEstimate();
+
   const create = api.create;
   api.create = async (title, kind, brief = {}) => {
     const projectId = chosen;
