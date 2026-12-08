@@ -126,8 +126,46 @@ def use_version(showrunner, production, shot_id: str, path: str) -> dict[str, An
     record = next((version for version in versions(production, shot_id) if version["path"] == path), None)
     if record is None:
         raise KeyError(f"No such preview of {shot_id}: {path}")
-    _set_preview(showrunner, production, shot_id, {**record, "chosen": time.time()})
+    if (_shot(production, shot_id).get(PREVIEW_KEY) or {}).get("path") == path:
+        return record  # already its preview: nothing changes, its approval stays
+    _set_preview(showrunner, production, shot_id, {**record, "chosen": time.time()})  # another picture: not approved yet
     return record
+
+
+def _shot(production, shot_id: str) -> dict[str, Any]:
+    return next((shot for shot in production.snapshot()["shots"] if shot["id"] == shot_id), None) or {}
+
+
+def approve(showrunner, production, shot_ids: list[str], ok: bool) -> dict[str, Any]:
+    """Mark the previews of these shots as approved by the user, or take the approval back. A mark only: it helps pick what to shoot,
+    and nothing waits for it. A new preview of the shot is not approved (the mark belongs to the picture it was given to)."""
+    changed, skipped = [], []
+    with production.lock:
+        shots = {shot["id"]: shot for shot in production.doc["shots"]}
+        for shot_id in dict.fromkeys(shot_ids):
+            preview = (shots.get(shot_id) or {}).get(PREVIEW_KEY)
+            if not preview:
+                skipped.append(shot_id)
+                continue
+            if ok and not preview.get("approved"):
+                preview["approved"] = {"by": "user", "time": time.time()}
+                changed.append(shot_id)
+            elif not ok and preview.pop("approved", None):
+                changed.append(shot_id)
+        if changed:
+            production.doc["revision"] += 1
+            production.doc["updated"] = time.time()
+            production.save()
+            revision = production.doc["revision"]
+    if changed:
+        showrunner.store.publish({"type": "doc", "production": production.id, "revision": revision, "by": "user", "ops": ["preview"]})
+    if not changed and skipped and len(skipped) == len(dict.fromkeys(shot_ids)):
+        raise ValueError("No preview to approve: make the shot's preview first.")
+    return {"changed": changed, "skipped": skipped, "approved": bool(ok)}
+
+
+def approved_shots(doc: dict[str, Any]) -> list[str]:
+    return [shot["id"] for shot in doc["shots"] if ((shot.get(PREVIEW_KEY) or {}).get("approved"))]
 
 
 def remove_version(showrunner, production, shot_id: str, path: str) -> dict[str, Any]:
@@ -163,8 +201,14 @@ class Previews:
     def status(self, production_id: str) -> dict[str, Any]:
         with self._lock:
             state = self._state.get(production_id) or {}
-            return {"queued": list(self._queues.get(production_id) or []), "current": state.get("current"), "errors": list(state.get("errors") or []),
-                    "running": bool(state.get("running")), "agent": self._agent_shots(production_id)}
+            status = {"queued": list(self._queues.get(production_id) or []), "current": state.get("current"), "errors": list(state.get("errors") or []),
+                      "running": bool(state.get("running"))}
+        status["agent"] = self._agent_shots(production_id)
+        try:
+            status["approved"] = approved_shots(self.showrunner().store.get(production_id).snapshot())
+        except Exception:
+            status["approved"] = []
+        return status
 
     def _agent_shots(self, production_id: str) -> list[str]:
         runner = self.showrunner()

@@ -37,6 +37,11 @@ class PreviewRequest(BaseModel):
     note: str = ""
 
 
+class PreviewApproval(BaseModel):
+    shots: list[str]
+    ok: bool = True
+
+
 def _saved_upload(upload: UploadFile) -> Path:
     handle = tempfile.NamedTemporaryFile(delete=False, suffix=Path(upload.filename or "").suffix)
     with handle:
@@ -200,6 +205,15 @@ def create_app(plugin) -> FastAPI:
             return showrunner().store.get(production_id)
         except KeyError as error:
             raise HTTPException(404, str(error.args[0] if error.args else error))
+
+    @app.post("/api/previews/{production_id}/approve")
+    def approve_previews(production_id: str, request: PreviewApproval):
+        """Approve the previews of these shots, or take the approval back (ok: false). Optional: nothing waits for it."""
+        from .previews import approve
+        try:
+            return approve(showrunner(), _production(production_id), request.shots, request.ok)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
 
     @app.get("/api/previews/{production_id}/{shot_id}/versions")
     def preview_versions(production_id: str, shot_id: str):

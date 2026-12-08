@@ -36,6 +36,10 @@ The Showrunner's plan is words only: a shot's first picture comes when it is sho
   - A shot that already has a preview is made again only with a note saying what should change. The note goes to the showrunner, which changes the shots as it asks, makes their new previews with the plugin's `preview` action and stops without shooting.
 - The preview shows on the shot's card and in its panel until the shot has a take.
 - **The last preview of a shot becomes one of its reference pictures** when it is shot, after its cast and place pictures: never its first frame. The showrunner is told to bind it in the shot's prompt, and if the prompt does not name it, a sentence saying what it is is added at render time.
+- **Approving a preview is optional.** The ✓ **Approve preview** button in a shot's panel (or **Approve previews (N)** for several shots) marks the previews you want; the card then says *Preview approved*.
+  - The Storyboard shows how many previews are approved; a click selects those shots, and **Shoot approved (N)** shoots only them.
+  - Nothing waits for an approval: **Shoot**, **Assemble** and **Deliver** work the same with or without them, and every preview stays a reference picture.
+  - A new preview of a shot is not approved: the mark belongs to the picture it was given to. The showrunner keeps an approved preview's composition and does not remake it unless asked.
 
 Previews are kept in the production's folder (`media/previews/`) and on the shot (`preview` key of the production document).
 

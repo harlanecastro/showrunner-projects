@@ -20,7 +20,9 @@ PREVIEW_RULES = ("## Shot previews\nThis production has preview pictures: one st
                  "A shot with a preview (its \"preview\" key) gets that picture as its LAST reference picture when it is rendered, after its cast and place pictures: "
                  "it is the composition the user approved (framing, setting, positions, colours), never the first frame. When you write or revise the prompt of such a shot, "
                  "bind it, e.g. \"<Picture N> is the approved preview of this shot: follow its composition, framing, setting and the characters' positions\", N being "
-                 "its place among the reference pictures (start or end pictures come first). Before shooting, check the prompts of the shots with previews.")
+                 "its place among the reference pictures (start or end pictures come first). Before shooting, check the prompts of the shots with previews. "
+                 "A preview with an \"approved\" key was approved by the user: keep its composition, and do not remake it or change that shot's plan unless the "
+                 "user asks. Approval is optional: shoot what the user asks you to shoot, approved or not, and never wait for approvals.")
 PLAN_RULES = ("Once this plan is ready, a preview picture of every shot is made from its prompt, with its cast and place pictures as <Picture 1..N> in the shot's cast order: "
               "write every shot's prompt complete, its subject_definitions binding each cast member and place to its picture.")
 PREVIEW_TOOL = (f"New previews are made with wangp_plugins(plugin=\"{TOOLBOX_ID}\", action=\"preview\", arguments={{\"production\": id, \"shots\": [...], \"prompts\": {{}}}}); "

@@ -33,6 +33,22 @@ export function install({ state, actions, shotPoster, toast }) {
   const shotOf = id => doc()?.shots?.find(shot => shot.id === id);
   const previewOf = shot => shot?.preview?.path ? actions.file(shot.preview.path) : '';
   const making = id => busy.current === id || busy.queued.includes(id) || busy.agent.includes(id);
+  // Approving a preview is the user's mark, never a condition: Shoot, Assemble and Deliver work the same with or without it.
+  const approved = shot => !!shot?.preview?.approved;
+  async function approve(ids, ok) {
+    try {
+      await json(`api/previews/${encodeURIComponent(doc().id)}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shots: ids, ok }) });
+    } catch (error) { say(error.message, 'error'); }
+  }
+  // Shots with an approved preview and no take yet: what "Shoot approved" shoots (the Board's Shoot still shoots them all)
+  const approvedToShoot = () => (doc()?.shots || []).filter(shot => shot.included !== false && !shot.locked && !shot.takes?.length && approved(shot));
+  const notApprovedToShoot = () => (doc()?.shots || []).filter(shot => shot.included !== false && !shot.locked && !shot.takes?.length && !approved(shot));
+  // A button made once and relabelled when the state changes (the Showrunner redraws its parts on its own)
+  function label(button, text, title, on) {
+    if (button.textContent !== text) button.textContent = text;
+    if (title !== undefined && button.title !== title) button.title = title;
+    if (on !== undefined) button.classList.toggle('active', on);
+  }
   const el = (html) => { const box = document.createElement('div'); box.innerHTML = html.trim(); return box.firstElementChild; };
   const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -93,6 +109,48 @@ export function install({ state, actions, shotPoster, toast }) {
     if (shoot) shoot.before(button); else if (tier) tier.after(button); else (row || tools).append(button);
   }
 
+  // Storyboard toolbar: how many previews are approved (a click selects those shots), and "Shoot approved", a shortcut beside Shoot
+  function approvalTools() {
+    const tools = document.querySelector(SEL.tools);
+    if (!tools || !doc()) return;
+    const shots = doc().shots.filter(shot => shot.included !== false && shot.preview);
+    const yes = shots.filter(approved);
+    let counter = tools.querySelector(`[${MARK}-approved]`);
+    if (!shots.length) counter?.remove();
+    else {
+      if (!counter) {
+        counter = el(`<button class="chip clickable wangp-ptbr-skip" ${MARK}-approved style="white-space:nowrap"></button>`);
+        counter.addEventListener('click', () => {
+          const ids = doc().shots.filter(approved).map(shot => shot.id);
+          if (!ids.length) return say(t('No preview is approved yet.'));
+          state.selection = new Set(ids);
+          actions.select(ids.at(-1), { keep: true, open: false });
+        });
+        const anchor = tools.querySelector(`[${MARK}-button]`) || tools.querySelector(SEL.shoot);
+        if (anchor) anchor.before(counter); else (tools.querySelector(SEL.toolsRow) || tools).append(counter);
+      }
+      label(counter, `${yes.length}/${shots.length} ${t('previews approved')}`, t('Select the shots whose preview you approved'));
+      counter.style.color = yes.length ? 'var(--green)' : '';
+    }
+    // only when it shoots fewer shots than Shoot would: some approved, some not
+    const ready = approvedToShoot(), others = notApprovedToShoot();
+    let shootApproved = tools.querySelector(`[${MARK}-shoot-approved]`);
+    if (!ready.length || !others.length || state.selection?.size) { shootApproved?.remove(); return; }
+    if (!shootApproved) {
+      shootApproved = el(`<button class="btn small wangp-ptbr-skip" ${MARK}-shoot-approved></button>`);
+      shootApproved.addEventListener('click', () => {
+        const ids = approvedToShoot().map(shot => shot.id);
+        if (ids.length) actions.direct('shoot', '', ids);
+      });
+      const shoot = tools.querySelector(SEL.shoot);
+      if (shoot) shoot.before(shootApproved); else (tools.querySelector(SEL.toolsRow) || tools).append(shootApproved);
+    }
+    const blocked = actions.directorBlocked?.() || '';
+    shootApproved.disabled = !!blocked;
+    label(shootApproved, `${t('Shoot approved')} (${ready.length})`,
+      blocked || t('The showrunner shoots only the shots whose preview you approved. Shoot still shoots them all: approving is optional.'));
+  }
+
   // Cards: the preview where a shot without a take shows its placeholder
   function cards() {
     for (const card of document.querySelectorAll(SEL.card)) {
@@ -108,9 +166,11 @@ export function install({ state, actions, shotPoster, toast }) {
           media.prepend(img);
         }
       }
-      const tag = card.querySelector(SEL.cardTag), text = making(shot.id) ? t('Making preview…') : src ? t('Preview') : '';
+      const yes = !making(shot.id) && src && approved(shot);
+      const tag = card.querySelector(SEL.cardTag), text = making(shot.id) ? t('Making preview…') : src ? (yes ? t('Preview approved') : t('Preview')) : '';
       if (tag && text && tag.textContent !== text) { tag.dataset.srOriginal ??= tag.textContent; tag.textContent = text; tag.classList.add('wangp-ptbr-skip'); }
       else if (tag && !text && tag.dataset.srOriginal !== undefined && tag.textContent !== tag.dataset.srOriginal) tag.textContent = tag.dataset.srOriginal;
+      if (tag) { const color = yes ? 'var(--green)' : ''; if (tag.style.color !== color) tag.style.color = color; }
     }
   }
 
@@ -150,12 +210,44 @@ export function install({ state, actions, shotPoster, toast }) {
         button.addEventListener('click', () => openDialog([shot.id]));
         row.append(button);
       }
+      // ✓ the preview: before a take only (once shot, the take's own ✓ is the one that counts)
+      let check = row?.querySelector(`[${MARK}-approve]`);
+      if (!row || !src || shot.takes?.length || making(shot.id)) check?.remove();
+      else {
+        if (!check || check.dataset.shot !== shot.id) {
+          check?.remove();
+          check = el(`<button class="btn approve wangp-ptbr-skip" ${MARK}-approve></button>`);
+          check.dataset.shot = shot.id;
+          check.addEventListener('click', () => approve([shot.id], !approved(shotOf(shot.id))));
+          const redo = row.querySelector(`[${MARK}-button]`);
+          if (redo) redo.before(check); else row.append(check);
+        }
+        const yes = approved(shot);
+        label(check, yes ? `✓ ${t('Preview approved')}` : `✓ ${t('Approve preview')}`,
+          yes ? t('Approved: click to take your approval back') : t('Mark this preview as the one you want. Optional: shooting never waits for it.'), yes);
+        check.style.color = yes ? 'var(--green)' : '';
+      }
     } else if (ids.length > 1) {
       const bulk = root.querySelector(SEL.bulk)?.parentElement;
       if (bulk && !bulk.querySelector(`[${MARK}-button]`)) {
         const button = el(`<button class="btn wangp-ptbr-skip" ${MARK}-button>${esc(t('Previews'))} (${ids.length})</button>`);
         button.addEventListener('click', () => openDialog([...(state.selection || [])]));
         bulk.append(button);
+      }
+      const withPreview = ids.map(shotOf).filter(shot => shot?.preview && !shot.takes?.length);
+      let check = bulk?.querySelector(`[${MARK}-approve]`);
+      if (!bulk || !withPreview.length) check?.remove();
+      else {
+        if (!check) {
+          check = el(`<button class="btn wangp-ptbr-skip" ${MARK}-approve></button>`);
+          check.addEventListener('click', () => {
+            const list = [...(state.selection || [])].map(shotOf).filter(shot => shot?.preview && !shot.takes?.length);
+            approve(list.map(shot => shot.id), !list.every(approved));
+          });
+          bulk.append(check);
+        }
+        const all = withPreview.every(approved);
+        label(check, all ? `${t('Take approval back')} (${withPreview.length})` : `✓ ${t('Approve previews')} (${withPreview.length})`);
       }
     }
   }
@@ -351,7 +443,7 @@ export function install({ state, actions, shotPoster, toast }) {
   setInterval(poll, 4000);
 
   let frame = 0;
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, stopButton, cards, inspector, fixDialog]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; for (const part of [briefToggle, toolbarButton, stopButton, approvalTools, cards, inspector, fixDialog]) { try { part(); } catch (error) { console.warn('[showrunner-projects] previews', error); } } }); };
   new MutationObserver(schedule).observe(document.getElementById(SEL.app) || document.body, { childList: true, subtree: true });
   if (overlay !== document.body) new MutationObserver(schedule).observe(overlay, { childList: true, subtree: true });
   schedule();
