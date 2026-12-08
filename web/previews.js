@@ -173,21 +173,6 @@ export function install({ state, actions, shotPoster, toast }) {
       if (tag && text && tag.textContent !== text) { tag.dataset.srOriginal ??= tag.textContent; tag.textContent = text; tag.classList.add('wangp-ptbr-skip'); }
       else if (tag && !text && tag.dataset.srOriginal !== undefined && tag.textContent !== tag.dataset.srOriginal) tag.textContent = tag.dataset.srOriginal;
       if (tag) { const color = yes ? 'var(--green)' : ''; if (tag.style.color !== color) tag.style.color = color; }
-      // ✓ on the card itself, so the plan can be approved on the Board without opening every shot
-      let tick = media?.querySelector(`[${MARK}-tick]`);
-      if (!media || !src || making(shot.id)) tick?.remove();
-      else {
-        if (!tick) {
-          tick = el(`<button type="button" class="wangp-ptbr-skip" ${MARK}-tick style="position:absolute;left:8px;bottom:8px;z-index:3;width:30px;height:30px;border-radius:50%;border:2px solid #fff;font:700 16px/1 system-ui;cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.4)">✓</button>`);
-          for (const type of ['pointerdown', 'mousedown', 'dblclick']) tick.addEventListener(type, event => event.stopPropagation());
-          tick.addEventListener('click', event => { event.stopPropagation(); event.preventDefault(); const now = shotOf(card.dataset.id); if (now) approve([now.id], !approved(now)); });
-          if (getComputedStyle(media).position === 'static') media.style.position = 'relative';
-          media.append(tick);
-        }
-        const background = yes ? 'var(--green, #22c55e)' : 'rgba(0,0,0,.55)', title = yes ? t('Approved: click to take your approval back') : t('Approve preview');
-        if (tick.style.background !== background) tick.style.background = background;
-        if (tick.title !== title) tick.title = title;
-      }
     }
   }
 
