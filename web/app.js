@@ -34,7 +34,7 @@ function el(tag, attrs = {}, ...children) {
     else if (key === 'class') node.className = value;
     else if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value === true ? '' : value);
   }
-  for (const child of children.flat()) if (child !== null && child !== undefined && child !== false) node.append(child.nodeType ? child : String(child));
+  for (const child of children.flat(Infinity)) if (child !== null && child !== undefined && child !== false) node.append(child.nodeType ? child : String(child));
   return node;
 }
 // Dialogs in the Showrunner's own shape: a title, a line of text, a field or not, Cancel and the action.
